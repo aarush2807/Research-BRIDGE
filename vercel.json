@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "includeFiles": "backend/**",
+      "excludeFiles": "{node_modules/**,.next/**,.venv/**,e2e/**,evidence/**,presentation/**,docs/**,playwright-report/**,test-results/**,backend/tests/**,backend/evidence/**}"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/health/(.*)", "destination": "/api/index" }
+  ]
+}

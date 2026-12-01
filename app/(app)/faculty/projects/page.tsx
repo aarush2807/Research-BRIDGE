@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useDemo } from "@/lib/demo-context";
 import { useApiResource } from "@/lib/use-api";
@@ -11,6 +12,7 @@ import {
   EmptyState,
   Field,
   Panel,
+  PipMeter,
   Select,
   SkeletonText,
   StatusCallout,
@@ -18,6 +20,7 @@ import {
   TextInput,
 } from "@/components/ui";
 import { LoadError } from "@/components/states";
+import { CANONICAL_SKILLS, skillLabel } from "@/lib/taxonomy";
 import type { Project, ProjectList, ProjectSkill } from "@/lib/types";
 
 type DraftSkill = ProjectSkill;
@@ -136,12 +139,16 @@ export default function FacultyProjectsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       <PageHeader
         eyebrow="Faculty workspace"
         title="Projects"
-        description="Create and edit hypothetical openings. Mandatory and trainable skills are validated and treated differently in scoring."
-        action={<Button variant="primary" onClick={startNew}>New project</Button>}
+        description="Create and edit hypothetical openings. Mandatory skills gate eligibility; trainable skills contribute to learning-goal fit."
+        action={
+          <Button variant="primary" onClick={startNew}>
+            New project
+          </Button>
+        }
       />
 
       {message ? <StatusCallout tone={message.tone}>{message.text}</StatusCallout> : null}
@@ -165,28 +172,47 @@ export default function FacultyProjectsPage() {
         </Panel>
       ) : null}
 
-      <Panel title="Your projects">
+      <Panel title="Published openings">
         {projects.error ? (
           <LoadError error={projects.error} onRetry={projects.refetch} />
         ) : projects.loading && !projects.data ? (
           <SkeletonText lines={4} />
         ) : mine.length === 0 ? (
-          <EmptyState title="No projects yet" action={<Button onClick={startNew}>Create a project</Button>}>
-            Create a hypothetical opening to include it in the next matching run.
+          <EmptyState
+            title="No projects yet"
+            action={<Button onClick={startNew}>Create a project</Button>}
+          >
+            Create a hypothetical opening to include it in the next matching round.
           </EmptyState>
         ) : (
-          <ul className="divide-y divide-divider">
+          <ul className="divide-y divide-divider border-y border-divider">
             {mine.map((project) => (
-              <li key={project.id} className="flex items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="text-sm font-semibold text-ink">{project.title}</p>
-                  <p className="text-xs text-ink-muted">
-                    {project.department} · capacity {project.capacity} ·{" "}
+              <li
+                key={project.id}
+                className="flex flex-wrap items-start justify-between gap-4 py-4"
+              >
+                <div className="space-y-1.5">
+                  <p className="text-[15px] font-medium text-ink">{project.title}</p>
+                  <p className="text-xs text-ink-secondary">
+                    {project.department} · {project.capacity} seat
+                    {project.capacity === 1 ? "" : "s"} · {project.commitment_hours} hrs/wk ·{" "}
                     {project.skills.filter((s) => s.kind === "mandatory").length} mandatory /{" "}
                     {project.skills.filter((s) => s.kind === "trainable").length} trainable
                   </p>
+                  {project.skills.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {project.skills.map((s) => (
+                        <span
+                          key={s.skill_id}
+                          className="border border-divider bg-surface px-2 py-0.5 text-xs text-ink-secondary"
+                        >
+                          {skillLabel(s.skill_id)} · L{s.required_proficiency} ({s.kind})
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <Badge tone={project.active ? "success" : "neutral"}>
                     {project.active ? "Active" : "Inactive"}
                   </Badge>
@@ -220,9 +246,11 @@ function ProjectEditor({
     setForm((prev) => ({ ...prev, [key]: value }));
 
   function addSkill() {
+    const used = new Set(form.skills.map((s) => s.skill_id));
+    const fallback = CANONICAL_SKILLS.find((s) => !used.has(s.id))?.id ?? "python";
     update("skills", [
       ...form.skills,
-      { skill_id: "", required_proficiency: 2, kind: "mandatory" },
+      { skill_id: fallback, required_proficiency: 2, kind: "mandatory" },
     ]);
   }
 
@@ -233,22 +261,48 @@ function ProjectEditor({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Title" htmlFor="p-title" required error={fieldErrors.title?.join(" ")}>
-          <TextInput id="p-title" value={form.title} onChange={(e) => update("title", e.target.value)} />
+          <TextInput
+            id="p-title"
+            value={form.title}
+            onChange={(e) => update("title", e.target.value)}
+          />
         </Field>
-        <Field label="Department" htmlFor="p-dept" required error={fieldErrors.department?.join(" ")}>
-          <TextInput id="p-dept" value={form.department} onChange={(e) => update("department", e.target.value)} />
+        <Field
+          label="Department"
+          htmlFor="p-dept"
+          required
+          error={fieldErrors.department?.join(" ")}
+        >
+          <TextInput
+            id="p-dept"
+            value={form.department}
+            onChange={(e) => update("department", e.target.value)}
+          />
         </Field>
       </div>
 
-      <Field label="Description" htmlFor="p-desc" required error={fieldErrors.description?.join(" ")}>
-        <TextArea id="p-desc" value={form.description} onChange={(e) => update("description", e.target.value)} />
+      <Field
+        label="Description"
+        htmlFor="p-desc"
+        required
+        error={fieldErrors.description?.join(" ")}
+      >
+        <TextArea
+          id="p-desc"
+          value={form.description}
+          onChange={(e) => update("description", e.target.value)}
+        />
       </Field>
 
       <Field label="Interests" htmlFor="p-int" hint="Comma-separated.">
-        <TextInput id="p-int" value={form.interests} onChange={(e) => update("interests", e.target.value)} />
+        <TextInput
+          id="p-int"
+          value={form.interests}
+          onChange={(e) => update("interests", e.target.value)}
+        />
       </Field>
 
       <div className="grid gap-5 sm:grid-cols-3">
@@ -262,7 +316,12 @@ function ProjectEditor({
             onChange={(e) => update("capacity", e.target.value)}
           />
         </Field>
-        <Field label="Commitment hours/week" htmlFor="p-hrs" required error={fieldErrors.commitment_hours?.join(" ")}>
+        <Field
+          label="Commitment hours/week"
+          htmlFor="p-hrs"
+          required
+          error={fieldErrors.commitment_hours?.join(" ")}
+        >
           <TextInput
             id="p-hrs"
             type="number"
@@ -273,7 +332,11 @@ function ProjectEditor({
           />
         </Field>
         <Field label="Modality" htmlFor="p-mod">
-          <Select id="p-mod" value={form.modality} onChange={(e) => update("modality", e.target.value)}>
+          <Select
+            id="p-mod"
+            value={form.modality}
+            onChange={(e) => update("modality", e.target.value)}
+          >
             <option>In person</option>
             <option>Hybrid</option>
             <option>Remote demo</option>
@@ -283,7 +346,11 @@ function ProjectEditor({
 
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Term" htmlFor="p-term">
-          <TextInput id="p-term" value={form.term} onChange={(e) => update("term", e.target.value)} />
+          <TextInput
+            id="p-term"
+            value={form.term}
+            onChange={(e) => update("term", e.target.value)}
+          />
         </Field>
         <Field label="Active" htmlFor="p-active">
           <Select
@@ -297,31 +364,48 @@ function ProjectEditor({
         </Field>
       </div>
 
-      <div>
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-ink">Skills</h3>
-          <Button variant="ghost" onClick={addSkill}>
+      <div className="border-t border-divider pt-5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-ink">Skill requirements</h3>
+          <Button type="button" variant="secondary" onClick={addSkill}>
+            <Plus size={14} aria-hidden="true" />
             Add skill
           </Button>
         </div>
+        {fieldErrors.skills ? (
+          <p role="alert" className="mt-1 text-xs font-medium text-error">
+            {fieldErrors.skills.join(" ")}
+          </p>
+        ) : null}
         {form.skills.length === 0 ? (
-          <p className="mt-1 text-sm text-ink-muted">
+          <p className="mt-2 text-sm text-ink-muted">
             No skills added. Mandatory skills are hard requirements; trainable skills are not.
           </p>
         ) : (
-          <ul className="mt-2 space-y-2">
+          <ul className="mt-3 divide-y divide-divider border-y border-divider">
             {form.skills.map((skill, index) => (
-              <li key={index} className="grid grid-cols-[1fr_7rem_9rem_auto] items-center gap-2">
-                <TextInput
+              <li
+                key={index}
+                className="grid items-center gap-3 py-3 sm:grid-cols-[1fr_auto_8rem_9rem_auto]"
+              >
+                <Select
                   aria-label="Skill id"
-                  placeholder="skill id"
                   value={skill.skill_id}
-                  onChange={(e) => updateSkill(index, { skill_id: e.target.value.trim() })}
-                />
+                  onChange={(e) => updateSkill(index, { skill_id: e.target.value })}
+                >
+                  {CANONICAL_SKILLS.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label} ({item.id})
+                    </option>
+                  ))}
+                </Select>
+                <PipMeter value={skill.required_proficiency} />
                 <Select
                   aria-label="Required proficiency"
                   value={String(skill.required_proficiency)}
-                  onChange={(e) => updateSkill(index, { required_proficiency: Number(e.target.value) })}
+                  onChange={(e) =>
+                    updateSkill(index, { required_proficiency: Number(e.target.value) })
+                  }
                 >
                   {[1, 2, 3, 4].map((level) => (
                     <option key={level} value={level}>
@@ -332,15 +416,24 @@ function ProjectEditor({
                 <Select
                   aria-label="Skill kind"
                   value={skill.kind}
-                  onChange={(e) => updateSkill(index, { kind: e.target.value as ProjectSkill["kind"] })}
+                  onChange={(e) =>
+                    updateSkill(index, { kind: e.target.value as ProjectSkill["kind"] })
+                  }
                 >
                   <option value="mandatory">Mandatory</option>
                   <option value="trainable">Trainable</option>
                 </Select>
                 <Button
+                  type="button"
                   variant="ghost"
-                  onClick={() => update("skills", form.skills.filter((_, i) => i !== index))}
+                  onClick={() =>
+                    update(
+                      "skills",
+                      form.skills.filter((_, i) => i !== index),
+                    )
+                  }
                 >
+                  <Trash2 size={14} aria-hidden="true" />
                   Remove
                 </Button>
               </li>

@@ -1,66 +1,62 @@
 "use client";
 
 import { PageHeader } from "@/components/app-shell";
-import { Panel, StatusCallout } from "@/components/ui";
+import { MetricStrip, StatusCallout } from "@/components/ui";
+
+const SECTIONS: Array<{ title: string; body: string }> = [
+  {
+    title: "Batch allocation instead of first-come assignment",
+    body: "Students complete a profile, rank acceptable openings, and submit to a cohort pool. An administrator then runs a single cohort-wide optimization that evaluates all eligible pairs at once, subject to project seat capacity and a minimum compatibility floor. Submitting earlier never grants priority.",
+  },
+  {
+    title: "Explainable five-factor compatibility index",
+    body: "Each eligible student–project pair receives a 0–100 compatibility index computed from five normalized factors: research interest alignment, technical skill overlap, schedule availability beyond hard minimums, ranked ballot preference, and learning-goal alignment with mentoring. Names, demographics, GPA, institutional prestige, prior research experience, and submission order never enter the score.",
+  },
+  {
+    title: "Human approval and stale-draft protection",
+    body: "The solver produces a proposed run; an administrator inspects assignments, capacity utilization, and benchmark comparisons before approving it. Editing a student profile or faculty project marks unapproved runs stale so outdated snapshots cannot be approved silently. Every action is recorded in an append-only audit log.",
+  },
+  {
+    title: "Demo role switching is not authentication",
+    body: "The header role and persona controls select seeded synthetic identities so reviewers can inspect student, faculty, and administrator workflows end to end. Server routes enforce role boundaries for the prototype, but institutional single sign-on is intentionally out of scope.",
+  },
+  {
+    title: "Scope and evidence boundaries",
+    body: "The fairness evidence view compares global cohort optimization against greedy and simulated first-come baselines on identical inputs, alongside a 20-permutation shuffle test proving input-order invariance. Because all records are synthetic, these checks verify algorithmic mechanics rather than real-world retention or demographic outcomes.",
+  },
+];
 
 export default function AboutPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       <PageHeader
-        eyebrow="About"
+        eyebrow="Methodology & safeguards"
         title="How ResearchBridge works"
-        description="An independent prototype for transparent EUReCA research placement. Not an official Iowa State service."
+        description="An independent synthetic-data prototype for transparent undergraduate research placement. Not an official university service."
       />
 
-      <StatusCallout tone="warning" title="Synthetic data only">
-        Every student is synthetic, every faculty identity is fictional, and every project opening
-        is hypothetical. No real student data, credentials, or records are used anywhere.
+      <StatusCallout tone="warning" title="Synthetic data boundary">
+        Every learner profile is synthetic, every faculty identity is fictional, and every project
+        opening is hypothetical. No real student records or credentials are stored or transmitted.
       </StatusCallout>
 
-      <Panel title="Batch allocation, not first-come assignment">
-        <p className="text-sm leading-relaxed text-ink-secondary">
-          Students build profiles and submit to a batch. An administrator then runs a single
-          cohort-wide optimization that places everyone at once, subject to eligibility, project
-          capacity, and a minimum compatibility threshold. Submission never allocates immediately.
-        </p>
-      </Panel>
+      <MetricStrip
+        items={[
+          { label: "Compatibility model", value: "5 factors", sublabel: "Normalized 0–100 index" },
+          { label: "Solver hierarchy", value: "4 stages", sublabel: "Count, quality, floor, ties" },
+          { label: "Release gate", value: "Admin approval", sublabel: "No automatic allocation" },
+          { label: "Order invariance", value: "20 shuffles", sublabel: "Canonical tie-breaking" },
+        ]}
+      />
 
-      <Panel title="Explainable compatibility index">
-        <p className="text-sm leading-relaxed text-ink-secondary">
-          Each eligible student–project pair receives a 0–100 compatibility index from five
-          normalized factors: research interest alignment, technical skill overlap, availability
-          beyond the hard minimum, ranked preference, and learning-goal alignment with mentoring.
-          The index is not a probability of acceptance. Names, demographics, GPA, prestige, prior
-          research, and submission order never affect the score.
-        </p>
-      </Panel>
-
-      <Panel title="Human approval and auditability">
-        <p className="text-sm leading-relaxed text-ink-secondary">
-          The optimizer proposes a placement; an administrator reviews and approves it. Editing a
-          profile or project marks affected drafts stale, and approved runs never change silently.
-          Every consequential action is recorded in an append-only audit timeline.
-        </p>
-      </Panel>
-
-      <Panel title="Demo roles are not authentication">
-        <p className="text-sm leading-relaxed text-ink-secondary">
-          The role switcher selects seeded demo personas so you can explore the student, faculty,
-          and admin journeys. It is not production authentication or authorization. Server-side
-          checks guard role-restricted routes in this prototype, but production authentication is
-          not implemented.
-        </p>
-      </Panel>
-
-      <Panel title="What the evidence can and cannot show">
-        <p className="text-sm leading-relaxed text-ink-secondary">
-          The fairness view compares global allocation against greedy and first-come-first-served
-          baselines on identical data, and a shuffle test confirms the result does not depend on
-          input order. These are proxies on synthetic data. They cannot establish real-world
-          rematching reduction or demographic fairness. A real pilot would need to measure
-          acceptance, withdrawals, rematching rounds, and time-to-placement.
-        </p>
-      </Panel>
+      <div className="max-w-[720px] divide-y divide-divider border-y border-divider">
+        {SECTIONS.map((section) => (
+          <section key={section.title} className="py-6">
+            <h2 className="text-[1.3rem] leading-snug text-ink">{section.title}</h2>
+            <p className="mt-2.5 text-[16px] leading-[1.65] text-ink-secondary">{section.body}</p>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

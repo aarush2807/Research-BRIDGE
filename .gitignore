@@ -158,6 +158,7 @@ vite.config.ts.timestamp-*
 
 # ResearchBridge local development
 .DS_Store
+.vercel
 .venv/
 backend/data/*.db
 backend/data/*.db-*

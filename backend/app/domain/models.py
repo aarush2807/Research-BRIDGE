@@ -614,6 +614,7 @@ class StudentProfileResponse(StrictModel):
     student: Student
     missing_required_fields: list[str]
     batch_status: Literal["draft", "submitted", "approved_placement", "approved_unplaced"]
+    has_proposed_run: bool = False
     next_action: str
     notice: str = SYNTHETIC_LABEL
 

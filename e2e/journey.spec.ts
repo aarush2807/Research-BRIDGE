@@ -20,8 +20,13 @@ test("landing page loads and links into the demo", async ({ page }) => {
 test("student can view dashboard and projects", async ({ page }) => {
   await asPersona(page, STUDENT);
   await page.goto("/student");
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  await expect(page.getByText(/next action/i)).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: /ballot submitted|awaiting placement approval|placement approved|not placed|complete your profile|rank projects|ready to submit/i,
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Placement progress" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Edit profile" })).toBeVisible();
 
   await page.goto("/student/projects");
   await expect(page.getByRole("heading", { name: "Project catalog" })).toBeVisible();
@@ -79,11 +84,17 @@ test("complete student edit to approved placement follow-through journey", async
   });
   expect(reset.ok(), await reset.text()).toBeTruthy();
 
-  // Student edits recorded evidence.
+  // Student verifies queued overview state, then edits recorded evidence.
   await page.goto("/");
   await page.evaluate((ident) => {
     window.localStorage.setItem("researchbridge.demo-identity", JSON.stringify(ident));
   }, STUDENT);
+  await page.goto("/student");
+  await expect(page.getByRole("heading", { name: "Ballot submitted" })).toBeVisible();
+  await expect(
+    page.getByText("Your ranked projects are queued for the next matching round."),
+  ).toBeVisible();
+
   await page.goto("/student/profile");
   await expect(page.getByRole("heading", { name: "Edit profile" })).toBeVisible();
   const hours = page.getByLabel("Hours per week");
@@ -112,6 +123,21 @@ test("complete student edit to approved placement follow-through journey", async
   await expect(page.getByText(/normalized weights/i)).toBeVisible();
   await page.getByRole("button", { name: "Run batch" }).click();
   await page.waitForURL(/\/admin\/run\?run=/, { timeout: 60_000 });
+  const runUrl = page.url();
+  await expect(page.getByRole("heading", { name: "Run review" })).toBeVisible();
+
+  // While a proposed run exists and is not yet approved, student sees "Awaiting placement approval".
+  await page.evaluate((ident) => {
+    window.localStorage.setItem("researchbridge.demo-identity", JSON.stringify(ident));
+  }, STUDENT);
+  await page.goto("/student");
+  await expect(page.getByRole("heading", { name: "Awaiting placement approval" })).toBeVisible();
+
+  // Admin returns to run review, runs order-invariance proof, and approves.
+  await page.evaluate((ident) => {
+    window.localStorage.setItem("researchbridge.demo-identity", JSON.stringify(ident));
+  }, ADMIN);
+  await page.goto(runUrl);
   await expect(page.getByRole("heading", { name: "Run review" })).toBeVisible();
   await page.getByRole("button", { name: "Run shuffle test" }).click();
   await expect(page.getByText(/shuffle test: 20\/20/i)).toBeVisible({ timeout: 60_000 });
@@ -134,11 +160,14 @@ test("complete student edit to approved placement follow-through journey", async
   await page.goto("/admin/audit");
   await expect(page.getByText("Run Approved").first()).toBeVisible();
 
-  // A student placed by this exact run can inspect the result and use follow-through tools.
+  // A student placed by this exact run sees "Placement approved" on overview and uses follow-through tools.
   const placedStudent = { role: "student", personaId: placedStudentId };
   await page.evaluate((ident) => {
     window.localStorage.setItem("researchbridge.demo-identity", JSON.stringify(ident));
   }, placedStudent);
+  await page.goto("/student");
+  await expect(page.getByRole("heading", { name: "Placement approved" })).toBeVisible();
+
   await page.goto("/student/outcome");
   await expect(page.getByRole("heading", { name: "Approved placement" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Skill roadmap" })).toBeVisible();

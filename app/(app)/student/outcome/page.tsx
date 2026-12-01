@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useDemo } from "@/lib/demo-context";
 import { useApiResource } from "@/lib/use-api";
@@ -11,6 +12,7 @@ import {
   EmptyState,
   Field,
   Panel,
+  ProgressSeal,
   SkeletonText,
   StatusCallout,
   TextArea,
@@ -18,7 +20,8 @@ import {
 } from "@/components/ui";
 import { LoadError } from "@/components/states";
 import { ScoreBreakdown } from "@/components/score-breakdown";
-import { bpToIndex, reasonLabel } from "@/lib/format";
+import { bpToIndex, cn, reasonLabel } from "@/lib/format";
+import { skillLabel } from "@/lib/taxonomy";
 import type {
   OutreachDraft,
   Recommendation,
@@ -38,11 +41,11 @@ export default function StudentOutcomePage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       <PageHeader
-        eyebrow="Student workspace"
+        eyebrow="Student placement"
         title="Placement & roadmap"
-        description="Your approved allocation is distinct from independent recommendations. Nothing here contacts faculty."
+        description="Administrator-approved placements are separate from independent compatibility previews. Nothing here sends email."
       />
 
       {outcome.error ? (
@@ -52,14 +55,14 @@ export default function StudentOutcomePage() {
           <SkeletonText lines={4} />
         </Panel>
       ) : outcome.data ? (
-        <OutcomePanel outcome={outcome.data} />
+        <OutcomePanel outcome={outcome.data} recommendations={recommendations.data ?? []} />
       ) : null}
 
       {outcome.data?.status === "placed" ? <FollowThrough /> : null}
 
       <Panel
         title="Independent recommendations"
-        description="Ranked by compatibility. These are not an allocation result."
+        description="Ranked by compatibility index. These previews are not an allocation result."
       >
         {recommendations.error ? (
           <LoadError error={recommendations.error} onRetry={recommendations.refetch} />
@@ -67,7 +70,7 @@ export default function StudentOutcomePage() {
           <SkeletonText lines={4} />
         ) : !recommendations.data || recommendations.data.length === 0 ? (
           <EmptyState title="No eligible recommendations yet">
-            Complete required profile fields and rank projects, or accept suggestions, to see
+            Complete required profile fields and rank projects, or accept suggestions, to view
             eligible matches.
           </EmptyState>
         ) : (
@@ -78,36 +81,67 @@ export default function StudentOutcomePage() {
   );
 }
 
-function OutcomePanel({ outcome }: { outcome: StudentOutcome }) {
+function OutcomePanel({
+  outcome,
+  recommendations,
+}: {
+  outcome: StudentOutcome;
+  recommendations: Recommendation[];
+}) {
   if (outcome.status === "pending") {
     return (
-      <StatusCallout tone="info" title="No approved batch yet">
+      <StatusCallout tone="info" title="No approved placement yet">
         {outcome.notice}
       </StatusCallout>
     );
   }
   if (outcome.status === "placed" && outcome.assignment) {
+    const matchedRec = recommendations.find(
+      (r) => r.project.id === outcome.assignment?.project_id,
+    );
     return (
-      <Panel
-        title="Approved placement"
-        action={<Badge tone="success">Placed</Badge>}
-      >
-        <p className="text-sm text-ink">
-          Assigned to{" "}
-          <span className="font-semibold">{outcome.assignment.project_id}</span> with a
-          compatibility index of{" "}
-          <span className="tnum">{bpToIndex(outcome.assignment.score_bp)}</span>.
-        </p>
-        <StatusCallout tone="info" title="Why this project">
-          {outcome.assignment.global_rationale}
-        </StatusCallout>
-        <p className="mt-3 text-xs text-ink-muted">{outcome.notice}</p>
+      <Panel title="Approved placement" action={<Badge tone="success">Placed</Badge>}>
+        <div className="space-y-5">
+          <div className="border-b border-divider pb-4">
+            <p className="text-[17px] text-ink">
+              Assigned to{" "}
+              <span className="font-semibold">
+                {matchedRec
+                  ? `${matchedRec.project.title} (${outcome.assignment.project_id})`
+                  : outcome.assignment.project_id}
+              </span>{" "}
+              with compatibility index{" "}
+              <span className="tnum font-medium text-ink">
+                {bpToIndex(outcome.assignment.score_bp)}
+              </span>
+              .
+            </p>
+            {matchedRec ? (
+              <p className="mt-1 text-sm text-ink-secondary">
+                {matchedRec.project.department} · {matchedRec.project.commitment_hours} hrs/wk ·{" "}
+                {matchedRec.project.modality}
+              </p>
+            ) : null}
+          </div>
+
+          <StatusCallout tone="info" title="Cohort rationale">
+            {outcome.assignment.global_rationale}
+          </StatusCallout>
+
+          {matchedRec ? (
+            <div className="pt-2">
+              <ScoreBreakdown pair={matchedRec.pair_score} />
+            </div>
+          ) : null}
+
+          <p className="text-xs text-ink-muted">{outcome.notice}</p>
+        </div>
       </Panel>
     );
   }
   return (
     <Panel title="Batch outcome" action={<Badge tone="warning">Unplaced</Badge>}>
-      <p className="text-sm text-ink">This cohort run did not place you. Specific reasons:</p>
+      <p className="text-[15px] text-ink">This cohort run did not place your ballot. Recorded reasons:</p>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-secondary">
         {outcome.reasons.length === 0 ? (
           <li>No specific reason recorded.</li>
@@ -123,24 +157,41 @@ function OutcomePanel({ outcome }: { outcome: StudentOutcome }) {
 function Recommendations({ items }: { items: Recommendation[] }) {
   const [openId, setOpenId] = useState<string | null>(items[0]?.project.id ?? null);
   return (
-    <div className="space-y-2">
-      {items.map((rec) => {
+    <div className="divide-y divide-divider border-y border-divider">
+      {items.map((rec, idx) => {
         const open = openId === rec.project.id;
         return (
-          <div key={rec.project.id} className="rounded-md border border-divider">
+          <div key={rec.project.id}>
             <button
               type="button"
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+              className="flex w-full cursor-pointer items-baseline justify-between gap-4 py-3.5 text-left transition-colors hover:bg-subtle/60"
               aria-expanded={open}
               onClick={() => setOpenId(open ? null : rec.project.id)}
             >
-              <span className="text-sm font-semibold text-ink">{rec.project.title}</span>
-              <span className="tnum text-sm text-ink-secondary">
-                {bpToIndex(rec.pair_score.total_bp)}
+              <span className="flex items-baseline gap-3">
+                <span className="tnum w-6 shrink-0 text-xs text-ink-muted">{idx + 1}.</span>
+                <span>
+                  <span className="block text-[15px] font-medium text-ink">
+                    {rec.project.title}
+                  </span>
+                  <span className="text-xs text-ink-secondary">
+                    {rec.project.department} · {rec.project.commitment_hours} hrs/wk
+                  </span>
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-3">
+                <span className="tnum text-sm text-ink-secondary">
+                  Index {bpToIndex(rec.pair_score.total_bp)}
+                </span>
+                {open ? (
+                  <ChevronUp size={15} className="text-ink-muted" aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={15} className="text-ink-muted" aria-hidden="true" />
+                )}
               </span>
             </button>
             {open ? (
-              <div className="border-t border-divider px-4 py-4">
+              <div className="border-t border-divider bg-surface/65 px-4 py-5">
                 <ScoreBreakdown pair={rec.pair_score} />
               </div>
             ) : null}
@@ -163,18 +214,25 @@ function FollowThrough() {
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Panel title="Skill roadmap" description="Completion records progress only; it does not verify mastery.">
+    <div className="grid gap-10 lg:grid-cols-2">
+      <Panel
+        title="Skill roadmap"
+        description="Checklist items record preparation progress only; they do not verify mastery."
+      >
         {roadmap.error ? (
           <LoadError error={roadmap.error} onRetry={roadmap.refetch} />
         ) : roadmap.loading && !roadmap.data ? (
           <SkeletonText lines={5} />
         ) : roadmap.data ? (
-          <RoadmapView roadmap={roadmap.data} onChange={roadmap.refetch} identityOk={!!identity} />
+          <RoadmapView
+            roadmap={roadmap.data}
+            onChange={roadmap.refetch}
+            identityOk={!!identity}
+          />
         ) : null}
       </Panel>
 
-      <Panel title="Outreach draft" description="Draft only. ResearchBridge never sends email.">
+      <Panel title="Outreach draft" description="Local draft only. ResearchBridge never sends email.">
         {outreach.error ? (
           <LoadError error={outreach.error} onRetry={outreach.refetch} />
         ) : outreach.loading && !outreach.data ? (
@@ -197,7 +255,11 @@ function RoadmapView({
   identityOk: boolean;
 }) {
   const { identity } = useDemo();
+  const [filter, setFilter] = useState<"all" | "mandatory" | "trainable">("all");
   const weeks = Array.from({ length: roadmap.weeks }, (_, i) => i + 1);
+
+  const completedCount = roadmap.tasks.filter((t) => t.complete).length;
+  const totalHours = roadmap.tasks.reduce((sum, t) => sum + Number(t.estimated_hours || 0), 0);
 
   async function toggle(task: RoadmapTask) {
     if (!identity) return;
@@ -210,41 +272,73 @@ function RoadmapView({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {roadmap.relationship === "not_a_placement" ? (
         <StatusCallout tone="warning">
           This roadmap targets a preferred or aspirational project. It is not a placement.
         </StatusCallout>
       ) : null}
+
+      <div className="space-y-3 border-b border-divider pb-4">
+        <ProgressSeal
+          label="Preparation progress"
+          value={completedCount}
+          max={roadmap.tasks.length}
+          detail={`${completedCount}/${roadmap.tasks.length} tasks · ~${totalHours}h total`}
+        />
+        <div className="flex flex-wrap gap-1.5">
+          {(["all", "mandatory", "trainable"] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFilter(key)}
+              className={cn(
+                "cursor-pointer border px-2.5 py-1 text-xs transition-colors",
+                filter === key
+                  ? "border-ink bg-ink font-medium text-canvas"
+                  : "border-divider bg-surface text-ink-secondary hover:border-ink hover:text-ink",
+              )}
+            >
+              {key === "all" ? "All tasks" : key.charAt(0).toUpperCase() + key.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {weeks.map((week) => {
-        const tasks = roadmap.tasks.filter((t) => t.week === week);
+        const tasks = roadmap.tasks.filter(
+          (t) => t.week === week && (filter === "all" || t.priority === filter),
+        );
         if (tasks.length === 0) return null;
         return (
           <div key={week}>
-            <h3 className="text-sm font-semibold text-ink">Week {week}</h3>
-            <ul className="mt-1 space-y-2">
+            <h3 className="text-xs font-semibold text-ink-muted">Week {week}</h3>
+            <ul className="mt-2 divide-y divide-divider border-y border-divider">
               {tasks.map((task) => (
-                <li key={task.id} className="rounded-md border border-divider px-3 py-2.5">
-                  <label className="flex items-start gap-2">
+                <li key={task.id} className="py-3">
+                  <label className="flex cursor-pointer items-start gap-3">
                     <input
                       type="checkbox"
                       checked={task.complete}
                       disabled={!identityOk}
                       onChange={() => toggle(task)}
-                      className="mt-1"
+                      className="mt-1 h-4 w-4 accent-[#191919]"
                     />
-                    <span>
-                      <span className="text-sm font-medium text-ink">{task.concrete_task}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-ink">
+                        {task.concrete_task}
+                      </span>
                       <span className="mt-0.5 block text-xs text-ink-muted">
-                        {task.skill_id} · {task.priority} · {task.estimated_hours}h · level{" "}
-                        {task.current_proficiency}→{task.target_proficiency}
+                        {skillLabel(task.skill_id)} ({task.skill_id}) · {task.priority} ·{" "}
+                        {task.estimated_hours}h · level {task.current_proficiency}→
+                        {task.target_proficiency}
                       </span>
                       <span className="mt-1 block text-xs text-ink-secondary">
                         Deliverable: {task.deliverable}. Success check: {task.success_check}.
                       </span>
                       {task.resource_url ? (
                         <a
-                          className="mt-1 inline-block text-xs font-medium text-accent"
+                          className="rb-link mt-1 inline-block text-xs"
                           href={task.resource_url}
                           target="_blank"
                           rel="noreferrer"
@@ -327,7 +421,7 @@ function OutreachEditor({ draft, onSaved }: { draft: OutreachDraft; onSaved: () 
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Field label="Subject" htmlFor="subject">
         <TextInput id="subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
       </Field>

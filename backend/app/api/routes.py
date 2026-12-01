@@ -52,6 +52,7 @@ from backend.app.domain.models import (
     RunCreateRequest,
     RunEvidenceResponse,
     RunReview,
+    RunStatus,
     Student,
     StudentOutcome,
     StudentPatch,
@@ -128,6 +129,7 @@ def _profile_response(repository: SQLiteRepository, student: Student) -> Student
             ),
             None,
         )
+    has_proposed_run = False
     if approved is not None and assignment is not None:
         batch_status = "approved_placement"
         next_action = "Review the approved synthetic placement and its explanation."
@@ -143,11 +145,20 @@ def _profile_response(repository: SQLiteRepository, student: Student) -> Student
         )
     else:
         batch_status = "submitted"
-        next_action = "Wait for an administrator to run and approve the next cohort batch."
+        has_proposed_run = any(
+            run.status in {RunStatus.PROPOSED, RunStatus.FEASIBLE_NOT_PROVEN} and not run.stale
+            for run in repository.list_runs()
+        )
+        next_action = (
+            "A matching run has been generated and awaits administrator approval."
+            if has_proposed_run
+            else "Your ranked projects are queued for the next matching round."
+        )
     return StudentProfileResponse(
         student=student,
         missing_required_fields=missing,
         batch_status=batch_status,
+        has_proposed_run=has_proposed_run,
         next_action=next_action,
     )
 

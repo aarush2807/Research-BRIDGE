@@ -130,6 +130,7 @@ export interface StudentProfileResponse {
   student: Student;
   missing_required_fields: string[];
   batch_status: "draft" | "submitted" | "approved_placement" | "approved_unplaced";
+  has_proposed_run?: boolean;
   next_action: string;
   notice: string;
 }

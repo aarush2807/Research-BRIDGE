@@ -17,8 +17,24 @@ import type {
   StudentProfileResponse,
 } from "./types";
 
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+function resolveApiUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (configured !== undefined) {
+    return configured.replace(/\/+$/, "");
+  }
+  if (process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL) {
+    return "";
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host && host !== "127.0.0.1" && host !== "localhost" && host !== "0.0.0.0") {
+      return "";
+    }
+  }
+  return "http://127.0.0.1:8000";
+}
+
+export const API_URL = resolveApiUrl();
 
 export interface DemoIdentity {
   role: DemoRole;
@@ -57,15 +73,19 @@ interface RequestOptions {
 }
 
 function buildUrl(path: string, query?: RequestOptions["query"]): string {
-  const url = new URL(`${API_URL}/api/v1${path}`);
-  if (query) {
-    for (const [key, value] of Object.entries(query)) {
-      if (value !== undefined && value !== null && value !== "") {
-        url.searchParams.set(key, String(value));
-      }
+  const base = resolveApiUrl();
+  const pathname = `${base}/api/v1${path}`;
+  if (!query) {
+    return pathname;
+  }
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") {
+      params.set(key, String(value));
     }
   }
-  return url.toString();
+  const qs = params.toString();
+  return qs ? `${pathname}?${qs}` : pathname;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -183,7 +203,7 @@ async function requestDownload(
 }
 
 export const api = {
-  health: () => fetch(`${API_URL}/health/ready`, { cache: "no-store" }),
+  health: () => fetch(`${resolveApiUrl()}/health/ready`, { cache: "no-store" }),
 
   personas: (signal?: AbortSignal) => request<PersonaList>("/demo/personas", { signal }),
 
